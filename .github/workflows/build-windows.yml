@@ -59,8 +59,14 @@ jobs:
           # Copy database folder into build for installer to pick up
           New-Item -ItemType Directory -Force -Path "build\windows\database"
           Copy-Item "windows\database\*" "build\windows\database\" -Recurse -Force
+          # Create output dir for installer
+          New-Item -ItemType Directory -Force -Path "build\windows\installer"
           # Run Inno Setup
           iscc windows\installer.iss
+          if (-not (Test-Path "build\windows\installer\SGE_SecDiarra_Setup.exe")) {
+            Write-Error "Installer not created!"
+            exit 1
+          }
           Write-Host "✅ Installer created"
           Get-ChildItem "build\windows\installer\"
 

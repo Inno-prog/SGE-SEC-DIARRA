@@ -21,7 +21,6 @@ ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 UninstallDisplayIcon={app}\app\sge_secdiarra.exe
 MinVersion=10.0.17763
-DiskSpaceMBRequired=1500
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
