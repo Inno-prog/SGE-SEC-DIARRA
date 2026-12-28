@@ -20,6 +20,7 @@ import agendaRoutes from './agenda.js';
 import scheduleRoutes from './schedules.js';
 import auditRoutes from './audit.js';
 import dashboardRoutes from './dashboard.js';
+import settingsRoutes from './settings.js';
 
 const router = Router();
 
@@ -47,5 +48,6 @@ router.use('/agenda', agendaRoutes);
 router.use('/schedules', scheduleRoutes);
 router.use('/audit', auditRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/settings', settingsRoutes);
 
 export default router;

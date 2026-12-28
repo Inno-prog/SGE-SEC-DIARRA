@@ -3,22 +3,13 @@ name: Build Windows EXE
 on:
   push:
     branches: [main, master, postgres]
-    tags: ['v*']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version tag (e.g., v1.0.0)'
-        required: false
-        type: string
 
 jobs:
   build-windows:
     runs-on: windows-latest
-    outputs:
-      exe-path: ${{ steps.upload-exe.outputs.exe-path }}
-      installer-path: ${{ steps.upload-installer.outputs.installer-path }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,88 +18,64 @@ jobs:
           flutter-version: '3.44.2'
           channel: stable
 
-      - name: Install dependencies
+      - name: Install Flutter dependencies
         run: flutter pub get
 
       - name: Build Windows EXE
-        run: flutter build windows --release --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL }}
+        run: flutter build windows --release
 
-      - name: Verify build output
+      - name: Verify Flutter build
         shell: pwsh
         run: |
-          Write-Host "=== Build output ==="
-          Get-ChildItem -Path "build\windows\x64\runner\Release" -ErrorAction SilentlyContinue
-          Write-Host "=== EXE files ==="
-          Get-ChildItem -Path "build\windows" -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue
+          $exePath = "build\windows\x64\runner\Release\sge_secdiarra.exe"
+          if (Test-Path $exePath) {
+            Write-Host "✅ EXE found: $exePath"
+            Get-ChildItem "build\windows\x64\runner\Release\" | Select-Object Name, Length
+          } else {
+            Write-Error "❌ EXE not found!"
+            exit 1
+          }
 
-      - name: Upload Windows EXE (artifact)
-        id: upload-exe
-        uses: actions/upload-artifact@v4
-        with:
-          name: sge-secdiarra-windows-exe
-          path: build/windows/x64/runner/Release/
-          if-no-files-found: error
-          retention-days: 14
+      - name: Download PostgreSQL portable
+        shell: pwsh
+        run: |
+          $pgUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip"
+          Write-Host "Downloading PostgreSQL portable..."
+          Invoke-WebRequest -Uri $pgUrl -OutFile "pg.zip" -TimeoutSec 300
+          Write-Host "Extracting PostgreSQL..."
+          Expand-Archive -Path "pg.zip" -DestinationPath "pg_extracted" -Force
+          # Move pgsql folder to backend/database
+          New-Item -ItemType Directory -Force -Path "windows\database"
+          Move-Item "pg_extracted\pgsql\*" "windows\database\" -Force
+          Write-Host "✅ PostgreSQL ready"
+          Get-ChildItem "windows\database\bin\" | Select-Object Name | Head -10
 
       - name: Install Inno Setup
         run: choco install innosetup -y
 
       - name: Create Windows Installer
-        run: iscc windows/installer.iss
+        shell: pwsh
+        run: |
+          # Copy database folder into build for installer to pick up
+          New-Item -ItemType Directory -Force -Path "build\windows\database"
+          Copy-Item "windows\database\*" "build\windows\database\" -Recurse -Force
+          # Run Inno Setup
+          iscc windows\installer.iss
+          Write-Host "✅ Installer created"
+          Get-ChildItem "build\windows\installer\"
 
-      - name: Upload Windows Installer (artifact)
-        id: upload-installer
+      - name: Upload Windows EXE (portable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sge-secdiarra-windows-portable
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows Installer
         uses: actions/upload-artifact@v4
         with:
           name: sge-secdiarra-windows-installer
           path: build/windows/installer/SGE_SecDiarra_Setup.exe
           if-no-files-found: warn
-          retention-days: 14
-
-  release-windows:
-    needs: build-windows
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download EXE artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: sge-secdiarra-windows-exe
-          path: artifacts/exe
-
-      - name: Download Installer artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: sge-secdiarra-windows-installer
-          path: artifacts/installer
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
-          body: |
-            ## SGE SecDiarra Windows
-
-            ### Téléchargement
-            - [SGE_SecDiarra_Setup.exe]({{ url }}) - Installateur complet (recommandé)
-            - [sge_secdiarra.exe + dépendances]({{ url }}) - Exécutable portable + DLLs
-
-            ### Installation
-            **Option 1 - Installateur (recommandé) :**
-            1. Téléchargez `SGE_SecDiarra_Setup.exe`
-            2. Exécutez et suivez l'assistant d'installation
-
-            **Option 2 - Portable :**
-            1. Téléchargez le dossier `sge-secdiarra-windows-exe.zip`
-            2. Extrayez tout le contenu
-            3. Lancez `sge_secdiarra.exe`
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: |
-            artifacts/installer/SGE_SecDiarra_Setup.exe
-            artifacts/exe/
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          retention-days: 30
