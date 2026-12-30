@@ -25,6 +25,7 @@ import '../../screens/reports/reports_screen.dart' hide SettingsScreen;
 import '../../screens/settings/settings_screen.dart';
 import '../../screens/security/security_screen.dart';
 import '../../screens/users/users_screen.dart';
+import '../../screens/trainings/trainings_screen.dart';
 import '../../screens/schedules/schedules_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -140,6 +141,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: AppRoutes.settings, builder: (_, __) => const SettingsScreen()),
           GoRoute(path: AppRoutes.security, builder: (_, __) => const SecurityScreen()),
           GoRoute(path: AppRoutes.schedules, builder: (_, __) => const SchedulesScreen()),
+          GoRoute(path: AppRoutes.trainings, builder: (_, __) => const TrainingsScreen()),
         ],
       ),
     ],
@@ -165,16 +167,14 @@ class _WideLayout extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final location = GoRouterState.of(context).matchedLocation;
 
-    return Scaffold(
-      body: Row(
-        children: [
-          SizedBox(
-            width: 220,
-            child: _SideNav(currentLocation: location),
-          ),
-          Expanded(child: child),
-        ],
-      ),
+    return Row(
+      children: [
+        SizedBox(
+          width: 220,
+          child: _SideNav(currentLocation: location),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 }
@@ -378,6 +378,7 @@ class _SideNav extends ConsumerWidget {
       _NavItemData(Icons.beach_access_outlined, 'Congés', AppRoutes.leaves),
       _NavItemData(Icons.event_busy_outlined, 'Absences', AppRoutes.absences),
       _NavItemData(Icons.schedule_outlined, 'Horaires', AppRoutes.schedules),
+      _NavItemData(Icons.school_outlined, 'Formations', AppRoutes.trainings),
       _NavItemData(Icons.payments_outlined, 'Primes', AppRoutes.bonuses),
       _NavItemData(Icons.money_outlined, 'Paie', AppRoutes.payroll),
       _NavItemData(Icons.calendar_month_outlined, 'Agenda', AppRoutes.agenda),
@@ -393,7 +394,7 @@ class _SideNav extends ConsumerWidget {
       _NavGroup(Icons.groups_outlined, 'Personnel',
           filter([AppRoutes.employees, AppRoutes.departments, AppRoutes.positions, AppRoutes.contracts])),
       _NavGroup(Icons.fact_check_outlined, 'Suivi',
-          filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules, AppRoutes.bonuses, AppRoutes.payroll])),
+          filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules, AppRoutes.bonuses, AppRoutes.payroll, AppRoutes.trainings])),
       _NavGroup(Icons.admin_panel_settings_outlined, 'Administration',
           filter([AppRoutes.agenda, AppRoutes.reports, AppRoutes.users, AppRoutes.settings, AppRoutes.security])),
     ];
@@ -402,21 +403,21 @@ class _SideNav extends ConsumerWidget {
       case AppConstants.roleEmployee:
         return [
           _NavGroup(Icons.dashboard_outlined, 'Tableau de bord', filter([AppRoutes.dashboard])),
-          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves])),
+          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.trainings])),
           _NavGroup(Icons.admin_panel_settings_outlined, 'Administration', filter([AppRoutes.agenda, AppRoutes.settings, AppRoutes.security])),
         ];
       case AppConstants.roleChefService:
         return [
           _NavGroup(Icons.dashboard_outlined, 'Tableau de bord', filter([AppRoutes.dashboard])),
           _NavGroup(Icons.groups_outlined, 'Personnel', filter([AppRoutes.employees])),
-          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules])),
+          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules, AppRoutes.trainings])),
           _NavGroup(Icons.admin_panel_settings_outlined, 'Administration', filter([AppRoutes.agenda, AppRoutes.settings, AppRoutes.security])),
         ];
       case AppConstants.roleRH:
         return [
           _NavGroup(Icons.dashboard_outlined, 'Tableau de bord', filter([AppRoutes.dashboard])),
           _NavGroup(Icons.groups_outlined, 'Personnel', filter([AppRoutes.employees, AppRoutes.departments, AppRoutes.positions, AppRoutes.contracts])),
-          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules, AppRoutes.bonuses, AppRoutes.payroll])),
+          _NavGroup(Icons.fact_check_outlined, 'Suivi', filter([AppRoutes.attendance, AppRoutes.leaves, AppRoutes.absences, AppRoutes.schedules, AppRoutes.trainings, AppRoutes.bonuses, AppRoutes.payroll])),
           _NavGroup(Icons.admin_panel_settings_outlined, 'Administration', filter([AppRoutes.agenda, AppRoutes.reports, AppRoutes.settings, AppRoutes.security])),
         ];
       default:

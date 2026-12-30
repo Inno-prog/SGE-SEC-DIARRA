@@ -16,12 +16,18 @@ class DashboardScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
     if (user == null) return const LoadingWidget();
 
-    return switch (user.role) {
+    final content = switch (user.role) {
       AppConstants.roleEmployee => _EmployeeDashboard(userId: user.id),
       AppConstants.roleChefService => _ChefServiceDashboard(),
       AppConstants.roleRH => _RHDashboard(),
-      _ => _AdminDashboard(), // admin + director
+      _ => _AdminDashboard(),
     };
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: _DashboardAppBar(prenom: user.prenom),
+      body: content,
+    );
   }
 }
 
@@ -34,66 +40,56 @@ class _AdminDashboard extends ConsumerWidget {
     final pendingLeaves = ref.watch(pendingLeavesProvider);
     final expiringContracts = ref.watch(expiringContractsProvider);
 
-    final prenom = ref.watch(currentUserProvider)?.prenom ?? '';
-    return Scaffold(
-      appBar: _GradientAppBar(
-        prenom: prenom,
-        onMenuTap: () => ref.read(drawerKeyProvider).currentState?.openDrawer(),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(dashboardStatsProvider),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: stats.when(
-                  data: (data) => _StatsGrid(stats: data),
-                  loading: () =>
-                      const SizedBox(height: 200, child: LoadingWidget()),
-                  error: (e, _) => Center(
-                    child: Text(
-                      "Erreur: $e",
-                      style: const TextStyle(color: AppColors.error),
-                    ),
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(dashboardStatsProvider),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: stats.when(
+                data: (data) => _StatsGrid(stats: data),
+                loading: () =>
+                    const SizedBox(height: 200, child: LoadingWidget()),
+                error: (e, _) => Center(
+                  child: Text(
+                    "Erreur: $e",
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
               ),
-              // Alertes
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _AlertsSection(
-                  pendingLeaves: pendingLeaves.value ?? [],
-                  expiringContracts: expiringContracts.value ?? [],
-                ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _AlertsSection(
+                pendingLeaves: pendingLeaves.value ?? [],
+                expiringContracts: expiringContracts.value ?? [],
               ),
-              const SizedBox(height: 20),
-              // Répartition par département
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: _DeptChart(),
-              ),
-              const SizedBox(height: 20),
-              // Anniversaires
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: birthdays.when(
-                  data: (list) => list.isEmpty
-                      ? const SizedBox()
-                      : _BirthdaysSection(employees: list),
-                  loading: () => const SizedBox(),
-                  error: (e, _) => Center(
-                    child: Text(
-                      "Erreur: $e",
-                      style: const TextStyle(color: AppColors.error),
-                    ),
+            ),
+            const SizedBox(height: 20),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: _DeptChart(),
+            ),
+            const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: birthdays.when(
+                data: (list) => list.isEmpty
+                    ? const SizedBox()
+                    : _BirthdaysSection(employees: list),
+                loading: () => const SizedBox(),
+                error: (e, _) => Center(
+                  child: Text(
+                    "Erreur: $e",
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
               ),
-              const SizedBox(height: 80),
-            ],
-          ),
+            ),
+            const SizedBox(height: 80),
+          ],
         ),
       ),
     );
@@ -109,67 +105,56 @@ class _RHDashboard extends ConsumerWidget {
     final pendingLeaves = ref.watch(pendingLeavesProvider);
     final expiringContracts = ref.watch(expiringContractsProvider);
 
-    final prenom = ref.watch(currentUserProvider)?.prenom ?? '';
-    return Scaffold(
-      appBar: _GradientAppBar(
-        prenom: prenom,
-        onMenuTap: () => ref.read(drawerKeyProvider).currentState?.openDrawer(),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(dashboardStatsProvider),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: Column(
-            children: [
-              // Stats Grid (sans les indicateurs financiers)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: stats.when(
-                  data: (data) => _StatsGrid(stats: data),
-                  loading: () =>
-                      const SizedBox(height: 200, child: LoadingWidget()),
-                  error: (e, _) => Center(
-                    child: Text(
-                      "Erreur: $e",
-                      style: const TextStyle(color: AppColors.error),
-                    ),
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(dashboardStatsProvider),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: stats.when(
+                data: (data) => _StatsGrid(stats: data),
+                loading: () =>
+                    const SizedBox(height: 200, child: LoadingWidget()),
+                error: (e, _) => Center(
+                  child: Text(
+                    "Erreur: $e",
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
               ),
-              // Alertes
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _AlertsSection(
-                  pendingLeaves: pendingLeaves.value ?? [],
-                  expiringContracts: expiringContracts.value ?? [],
-                ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _AlertsSection(
+                pendingLeaves: pendingLeaves.value ?? [],
+                expiringContracts: expiringContracts.value ?? [],
               ),
-              const SizedBox(height: 20),
-              // Répartition par département
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: _DeptChart(),
-              ),
-              const SizedBox(height: 20),
-              // Anniversaires
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: birthdays.when(
-                  data: (list) => list.isEmpty
-                      ? const SizedBox()
-                      : _BirthdaysSection(employees: list),
-                  loading: () => const SizedBox(),
-                  error: (e, _) => Center(
-                    child: Text(
-                      "Erreur: $e",
-                      style: const TextStyle(color: AppColors.error),
-                    ),
+            ),
+            const SizedBox(height: 20),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: _DeptChart(),
+            ),
+            const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: birthdays.when(
+                data: (list) => list.isEmpty
+                    ? const SizedBox()
+                    : _BirthdaysSection(employees: list),
+                loading: () => const SizedBox(),
+                error: (e, _) => Center(
+                  child: Text(
+                    "Erreur: $e",
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
               ),
-              const SizedBox(height: 80),
-            ],
-          ),
+            ),
+            const SizedBox(height: 80),
+          ],
         ),
       ),
     );
@@ -518,58 +503,51 @@ class _BirthdaysSection extends StatelessWidget {
 class _ChefServiceDashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider)!;
     final pendingLeaves = ref.watch(pendingLeavesProvider);
 
-    return Scaffold(
-      appBar: _GradientAppBar(
-        prenom: user.prenom,
-        onMenuTap: () => ref.read(drawerKeyProvider).currentState?.openDrawer(),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: MediaQuery.of(context).size.width > 600 ? 2 : 1,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 3.2,
-              children: [
-                StatCard(
-                  title: 'Mon équipe',
-                  value: '—',
-                  icon: Icons.people_outline,
-                  color: AppColors.primary,
-                  onTap: () => context.go(AppRoutes.employees),
-                ),
-                StatCard(
-                  title: 'Congés en attente',
-                  value: '${pendingLeaves.value?.length ?? 0}',
-                  icon: Icons.pending_outlined,
-                  color: AppColors.warning,
-                  onTap: () => context.go(AppRoutes.leaves),
-                ),
-                StatCard(
-                  title: 'Présences',
-                  value: '—',
-                  icon: Icons.fingerprint,
-                  color: AppColors.success,
-                  onTap: () => context.go(AppRoutes.attendance),
-                ),
-                StatCard(
-                  title: 'Agenda',
-                  value: '—',
-                  icon: Icons.calendar_month_outlined,
-                  color: AppColors.info,
-                  onTap: () => context.go(AppRoutes.agenda),
-                ),
-              ],
-            ),
-          ],
-        ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: MediaQuery.of(context).size.width > 600 ? 2 : 1,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 3.2,
+            children: [
+              StatCard(
+                title: 'Mon équipe',
+                value: '—',
+                icon: Icons.people_outline,
+                color: AppColors.primary,
+                onTap: () => context.go(AppRoutes.employees),
+              ),
+              StatCard(
+                title: 'Congés en attente',
+                value: '${pendingLeaves.value?.length ?? 0}',
+                icon: Icons.pending_outlined,
+                color: AppColors.warning,
+                onTap: () => context.go(AppRoutes.leaves),
+              ),
+              StatCard(
+                title: 'Présences',
+                value: '—',
+                icon: Icons.fingerprint,
+                color: AppColors.success,
+                onTap: () => context.go(AppRoutes.attendance),
+              ),
+              StatCard(
+                title: 'Agenda',
+                value: '—',
+                icon: Icons.calendar_month_outlined,
+                color: AppColors.info,
+                onTap: () => context.go(AppRoutes.agenda),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -587,82 +565,70 @@ class _EmployeeDashboard extends ConsumerWidget {
       leavesProvider(LeaveParams(employeeId: user.employeeId)),
     );
 
-    return Scaffold(
-      appBar: _GradientAppBar(
-        prenom: user.prenom,
-        onMenuTap: () => ref.read(drawerKeyProvider).currentState?.openDrawer(),
-      ),
-      body: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: MediaQuery.of(context).size.width > 600 ? 2 : 1,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 3.2,
-                    children: [
-                      StatCard(
-                        title: 'Mes congés',
-                        value: '${myLeaves.value?.length ?? 0}',
-                        icon: Icons.beach_access_outlined,
-                        color: AppColors.primary,
-                        onTap: () => context.go(AppRoutes.leaves),
-                      ),
-                      StatCard(
-                        title: 'Agenda',
-                        value: '—',
-                        icon: Icons.calendar_month_outlined,
-                        color: AppColors.success,
-                        onTap: () => context.go(AppRoutes.agenda),
-                      ),
-                      StatCard(
-                        title: 'Présences',
-                        value: '—',
-                        icon: Icons.fingerprint,
-                        color: AppColors.info,
-                        onTap: () => context.go(AppRoutes.attendance),
-                      ),
-                      StatCard(
-                        title: 'Formations',
-                        value: '—',
-                        icon: Icons.school_outlined,
-                        color: AppColors.accent,
-                        onTap: () => context.go(AppRoutes.trainings),
-                      ),
-                    ],
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: MediaQuery.of(context).size.width > 600 ? 2 : 1,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 3.2,
+            children: [
+              StatCard(
+                title: 'Mes congés',
+                value: '${myLeaves.value?.length ?? 0}',
+                icon: Icons.beach_access_outlined,
+                color: AppColors.primary,
+                onTap: () => context.go(AppRoutes.leaves),
+              ),
+              StatCard(
+                title: 'Agenda',
+                value: '—',
+                icon: Icons.calendar_month_outlined,
+                color: AppColors.success,
+                onTap: () => context.go(AppRoutes.agenda),
+              ),
+              StatCard(
+                title: 'Présences',
+                value: '—',
+                icon: Icons.fingerprint,
+                color: AppColors.info,
+                onTap: () => context.go(AppRoutes.attendance),
+              ),
+              StatCard(
+                title: 'Formations',
+                value: '—',
+                icon: Icons.school_outlined,
+                color: AppColors.accent,
+                onTap: () => context.go(AppRoutes.trainings),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const SectionHeader(title: 'Mes dernières demandes de congé'),
+          const SizedBox(height: 12),
+          myLeaves.when(
+            data: (list) => list.isEmpty
+                ? const EmptyState(message: 'Aucune demande de congé')
+                : Column(
+                    children: list
+                        .take(3)
+                        .map((l) => _LeaveCard(leave: l))
+                        .toList(),
                   ),
-                  const SizedBox(height: 20),
-                  const SectionHeader(title: 'Mes dernières demandes de congé'),
-                  const SizedBox(height: 12),
-                  myLeaves.when(
-                    data: (list) => list.isEmpty
-                        ? const EmptyState(message: 'Aucune demande de congé')
-                        : Column(
-                            children: list
-                                .take(3)
-                                .map((l) => _LeaveCard(leave: l))
-                                .toList(),
-                          ),
-                    loading: () => const LoadingWidget(),
-                    error: (e, _) => Center(
-                      child: Text(
-                        "Erreur: $e",
-                        style: const TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                  ),
-                ],
+            loading: () => const LoadingWidget(),
+            error: (e, _) => Center(
+              child: Text(
+                "Erreur: $e",
+                style: const TextStyle(color: AppColors.error),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -713,53 +679,52 @@ class _LeaveCard extends StatelessWidget {
   }
 }
 
-class _GradientAppBar extends ConsumerWidget implements PreferredSizeWidget {
+class _DashboardAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final String prenom;
-  final VoidCallback onMenuTap;
-  const _GradientAppBar({required this.prenom, required this.onMenuTap});
+  const _DashboardAppBar({required this.prenom});
 
   @override
-  Size get preferredSize => const Size.fromHeight(72);
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
-      child: SafeArea(
-        child: SizedBox(
-          height: 72,
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.menu, color: Colors.white),
-                onPressed: onMenuTap,
-              ),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Bonjour, $prenom',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      DateFormat('EEEE d MMMM yyyy', 'fr_FR').format(DateTime.now()),
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              NotificationBell(),
-              const SizedBox(width: 8),
-            ],
-          ),
+    return AppBar(
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
+      ),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      leading: Builder(
+        builder: (ctx) => IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white),
+          onPressed: () {
+            final scaffold = Scaffold.maybeOf(ctx);
+            if (scaffold?.hasDrawer ?? false) {
+              scaffold!.openDrawer();
+            } else {
+              ref.read(drawerKeyProvider).currentState?.openDrawer();
+            }
+          },
         ),
       ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Bonjour, $prenom',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            DateFormat('EEEE d MMMM yyyy', 'fr_FR').format(DateTime.now()),
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          ),
+        ],
+      ),
+      actions: const [NotificationBell(), SizedBox(width: 8)],
     );
   }
 }
