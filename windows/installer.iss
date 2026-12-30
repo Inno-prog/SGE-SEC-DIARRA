@@ -71,6 +71,10 @@ Filename: "{app}\install-services.bat"; \
 Filename: "cmd.exe"; Parameters: "/c cd ""{app}\backend"" && npx prisma migrate deploy"; \
   StatusMsg: "Initialisation de la base de données..."; Flags: runhidden waituntilterminated
 
+; Seed default admin user
+Filename: "cmd.exe"; Parameters: "/c cd ""{app}\backend"" && node prisma/seed.js"; \
+  StatusMsg: "Création de l'administrateur par défaut..."; Flags: runhidden waituntilterminated
+
 ; Launch app
 Filename: "{app}\app\{#MyAppExeName}"; Description: "Lancer {#MyAppName}"; \
   Flags: nowait postinstall skipifsilent

@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.sge.secdiarra"
-        minSdk = flutter.minSdkVersion
+        minSdk = 21
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
