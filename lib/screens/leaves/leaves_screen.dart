@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/permissions.dart';
 import '../../providers/providers.dart';
 import '../../models/models.dart';
 
@@ -33,9 +34,7 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider)!;
-    final isRH = user.role == AppConstants.roleAdmin ||
-        user.role == AppConstants.roleRH ||
-        user.role == AppConstants.roleDirector;
+    final canManageLeaves = Permissions.canManageLeaves(user);
 
     return Scaffold(
       appBar: AppBar(
@@ -61,9 +60,9 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
       body: TabBarView(
         controller: _tabCtrl,
         children: [
-          _LeaveList(statut: AppConstants.leavePending, isRH: isRH),
-          _LeaveList(statut: AppConstants.leaveApproved, isRH: isRH),
-          _LeaveList(statut: AppConstants.leaveRejected, isRH: isRH),
+          _LeaveList(statut: AppConstants.leavePending, canManageLeaves: canManageLeaves),
+          _LeaveList(statut: AppConstants.leaveApproved, canManageLeaves: canManageLeaves),
+          _LeaveList(statut: AppConstants.leaveRejected, canManageLeaves: canManageLeaves),
         ],
       ),
     );
@@ -84,15 +83,15 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
 
 class _LeaveList extends ConsumerWidget {
   final String statut;
-  final bool isRH;
-  const _LeaveList({required this.statut, required this.isRH});
+  final bool canManageLeaves;
+  const _LeaveList({required this.statut, required this.canManageLeaves});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider)!;
     final leaves = ref.watch(
       leavesProvider(
-        LeaveParams(employeeId: isRH ? null : user.employeeId, statut: statut),
+        LeaveParams(employeeId: canManageLeaves ? null : user.employeeId, status: statut),
       ),
     );
 
@@ -105,7 +104,7 @@ class _LeaveList extends ConsumerWidget {
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: list.length,
-              itemBuilder: (_, i) => _LeaveTile(leave: list[i], isRH: isRH),
+              itemBuilder: (_, i) => _LeaveTile(leave: list[i], canManageLeaves: canManageLeaves),
             ),
       loading: () => const LoadingWidget(),
       error: (e, _) => Center(child: Text('$e')),
@@ -115,8 +114,8 @@ class _LeaveList extends ConsumerWidget {
 
 class _LeaveTile extends ConsumerWidget {
   final LeaveModel leave;
-  final bool isRH;
-  const _LeaveTile({required this.leave, required this.isRH});
+  final bool canManageLeaves;
+  const _LeaveTile({required this.leave, required this.canManageLeaves});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,7 +200,7 @@ class _LeaveTile extends ConsumerWidget {
                 ),
               ),
             ],
-            if (isRH && leave.statut == AppConstants.leavePending) ...[
+            if (canManageLeaves && leave.statut == AppConstants.leavePending) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -258,16 +257,38 @@ class _LeaveTile extends ConsumerWidget {
       );
       if (commentaire == null) return;
     }
-    await ref
-        .read(firestoreServiceProvider)
-        .updateLeaveStatus(leave.id, statut, user.fullName, commentaire);
-    if (context.mounted)
-      showSnack(
-        context,
-        statut == AppConstants.leaveApproved
-            ? 'Congé approuvé'
-            : 'Congé refusé',
-      );
+    // Map frontend status to backend API value
+    final backendStatus = _mapLeaveStatusToBackend(statut);
+    try {
+      await ref
+          .read(leaveApiServiceProvider)
+          .updateLeaveStatus(leave.id, backendStatus, user.id, commentaire);
+      if (context.mounted) {
+        // Invalider les providers pour rafraîchir les onglets
+        final currentUser = ref.read(currentUserProvider)!;
+        final canManageLeavesCurrent = Permissions.canManageLeaves(currentUser);
+        ref.invalidate(leavesProvider(LeaveParams(
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
+            status: AppConstants.leavePending)));
+        ref.invalidate(leavesProvider(LeaveParams(
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
+            status: AppConstants.leaveApproved)));
+        ref.invalidate(leavesProvider(LeaveParams(
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
+            status: AppConstants.leaveRejected)));
+        ref.invalidate(pendingLeavesProvider);
+        showSnack(
+          context,
+          statut == AppConstants.leaveApproved
+              ? 'Congé approuvé'
+              : 'Congé refusé',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        showSnack(context, 'Erreur: $e', isError: true);
+      }
+    }
   }
 }
 
@@ -298,7 +319,6 @@ class _CommentDialogState extends State<_CommentDialog> {
         maxLines: 3,
       ),
       actions: [
-          NotificationBell(),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Annuler'),
@@ -309,6 +329,41 @@ class _CommentDialogState extends State<_CommentDialog> {
         ),
       ],
     );
+  }
+}
+
+// Mapping from frontend display values to backend API values
+String _mapLeaveTypeToBackend(String frontendType) {
+  switch (frontendType) {
+    case 'Congé annuel':
+      return 'annuel';
+    case 'Congé maladie':
+      return 'maladie';
+    case 'Congé maternité':
+      return 'maternite';
+    case 'Congé exceptionnel':
+      return 'exceptionnel';
+    case 'Congé paternité':
+      return 'paternite';
+    case 'Congé sans solde':
+      return 'sans_solde';
+    default:
+      return frontendType.toLowerCase();
+  }
+}
+
+String _mapLeaveStatusToBackend(String frontendStatus) {
+  switch (frontendStatus) {
+    case 'approuvé':
+      return 'approuve';
+    case 'refusé':
+      return 'rejete';
+    case 'en_attente':
+      return 'en_attente';
+    case 'annulé':
+      return 'annule';
+    default:
+      return frontendStatus;
   }
 }
 
@@ -334,29 +389,31 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
   void initState() {
     super.initState();
     final user = ref.read(currentUserProvider)!;
-    if (user.role == AppConstants.roleEmployee) {
-      _employeeId = user.employeeId;
-      _employeeNom = user.fullName;
-      _employeePhoto = user.photoUrl;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        try {
-          final all = ref.read(allEmployeesProvider).value;
-          if (all == null) return;
-          final emp = all.firstWhere(
-            (e) =>
-                (user.employeeId != null && e.id == user.employeeId) ||
-                e.fullName == user.fullName ||
-                e.email == user.email,
-          );
-          if (mounted) {
-            setState(() {
-              _employeeId = emp.id;
-              _employeeNom = emp.fullName;
-              _employeePhoto = emp.photoUrl;
-            });
-          }
-        } catch (_) {}
+    _employeeId = user.employeeId;
+    _employeeNom = user.fullName;
+    _employeePhoto = user.photoUrl;
+
+    // Fallback: if employeeId is not set, try to find from employees list
+    if (_employeeId == null) {
+      _resolveEmployeeId();
+    }
+  }
+
+  Future<void> _resolveEmployeeId() async {
+    final user = ref.read(currentUserProvider)!;
+    final all = await ref.read(allEmployeesProvider.future);
+    if (!mounted) return;
+    try {
+      final emp = all.firstWhere(
+        (e) => e.email == user.email || e.fullName == user.fullName,
+      );
+      setState(() {
+        _employeeId = emp.id;
+        _employeeNom = emp.fullName;
+        _employeePhoto = emp.photoUrl;
       });
+    } catch (_) {
+      // No match found, keep original values
     }
   }
 
@@ -393,14 +450,16 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
     }
     setState(() => _loading = true);
     try {
-      final service = ref.read(firestoreServiceProvider);
-      await service.addLeave(
+      final leaveService = ref.read(leaveApiServiceProvider);
+      // Map frontend leave type to backend API value
+      final backendType = _mapLeaveTypeToBackend(_type);
+      await leaveService.createLeave(
         LeaveModel(
           id: '',
           employeeId: _employeeId!,
           employeeNom: _employeeNom!,
           employeePhoto: _employeePhoto,
-          type: _type,
+          type: backendType,
           dateDebut: _dateDebut,
           dateFin: _dateFin,
           nombreJours: _nombreJours,
@@ -409,6 +468,14 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
         ),
       );
       if (mounted) {
+        // Invalidation AVANT Navigator.pop
+        // Invalider avec les mêmes paramètres que dans _LeaveList
+        final user = ref.read(currentUserProvider)!;
+        final isRH = user.role == AppConstants.roleAdmin ||
+            user.role == AppConstants.roleRH ||
+            user.role == AppConstants.roleDirector;
+        ref.invalidate(leavesProvider(LeaveParams(employeeId: isRH ? null : user.employeeId, status: AppConstants.leavePending)));
+        ref.invalidate(pendingLeavesProvider);
         Navigator.pop(context);
         showSnack(context, 'Demande de congé soumise');
       }
@@ -422,9 +489,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider)!;
-    final isRH = user.role == AppConstants.roleAdmin ||
-        user.role == AppConstants.roleRH ||
-        user.role == AppConstants.roleDirector;
+    final canManageLeaves = Permissions.canManageLeaves(user);
     final employees = ref.watch(allEmployeesProvider);
 
     return Padding(
@@ -446,7 +511,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 20),
-              if (isRH)
+              if (canManageLeaves)
                 employees.when(
                   data: (list) => AppDropdown<String>(
                     label: 'Employé *',
@@ -477,7 +542,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
                     ),
                   ),
                 ),
-              if (isRH) const SizedBox(height: 12),
+              if (canManageLeaves) const SizedBox(height: 12),
               AppDropdown<String>(
                 label: 'Type de congé',
                 value: _type,
@@ -487,6 +552,8 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
                           AppConstants.leaveSick,
                           AppConstants.leaveMaternity,
                           AppConstants.leaveExceptional,
+                          'Congé paternité',
+                          'Congé sans solde',
                         ]
                         .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                         .toList(),
