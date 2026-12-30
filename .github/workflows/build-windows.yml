@@ -29,47 +29,14 @@ jobs:
         run: |
           $exePath = "build\windows\x64\runner\Release\sge_secdiarra.exe"
           if (Test-Path $exePath) {
-            Write-Host "✅ EXE found: $exePath"
+            Write-Host "✅ EXE found"
             Get-ChildItem "build\windows\x64\runner\Release\" | Select-Object Name, Length
           } else {
             Write-Error "❌ EXE not found!"
             exit 1
           }
 
-      - name: Download PostgreSQL portable
-        shell: pwsh
-        run: |
-          $pgUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip"
-          Write-Host "Downloading PostgreSQL portable..."
-          Invoke-WebRequest -Uri $pgUrl -OutFile "pg.zip" -TimeoutSec 300
-          Write-Host "Extracting PostgreSQL..."
-          Expand-Archive -Path "pg.zip" -DestinationPath "pg_extracted" -Force
-          # Move pgsql folder to backend/database
-          New-Item -ItemType Directory -Force -Path "windows\database"
-          Move-Item "pg_extracted\pgsql\*" "windows\database\" -Force
-          Write-Host "✅ PostgreSQL ready"
-          Get-ChildItem "windows\database\bin\" | Select-Object Name | Head -10
-
-      - name: Install Inno Setup
-        run: choco install innosetup -y
-
-      - name: Create Windows Installer
-        shell: pwsh
-        run: |
-          # Copy database folder into build for installer to pick up
-          New-Item -ItemType Directory -Force -Path "build\windows\database"
-          Copy-Item "windows\database\*" "build\windows\database\" -Recurse -Force
-          # Create output dir for installer
-          New-Item -ItemType Directory -Force -Path "build\windows\installer"
-          # Run Inno Setup
-          iscc windows\installer.iss
-          if (-not (Test-Path "build\windows\installer\SGE_SecDiarra_Setup.exe")) {
-            Write-Error "Installer not created!"
-            exit 1
-          }
-          Write-Host "✅ Installer created"
-          Get-ChildItem "build\windows\installer\"
-
+      # Upload portable EXE FIRST before any other steps that could fail
       - name: Upload Windows EXE (portable)
         uses: actions/upload-artifact@v4
         with:
@@ -77,6 +44,36 @@ jobs:
           path: build/windows/x64/runner/Release/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Download PostgreSQL portable
+        shell: pwsh
+        run: |
+          $pgUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip"
+          Write-Host "Downloading PostgreSQL portable..."
+          Invoke-WebRequest -Uri $pgUrl -OutFile "pg.zip" -TimeoutSec 600
+          Write-Host "Extracting PostgreSQL..."
+          Expand-Archive -Path "pg.zip" -DestinationPath "pg_extracted" -Force
+          New-Item -ItemType Directory -Force -Path "windows\database"
+          Move-Item "pg_extracted\pgsql\*" "windows\database\" -Force
+          Write-Host "✅ PostgreSQL ready"
+          Get-ChildItem "windows\database\bin\" | Select-Object -First 10 | Select-Object Name
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Create Windows Installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "build\windows\database"
+          Copy-Item "windows\database\*" "build\windows\database\" -Recurse -Force
+          New-Item -ItemType Directory -Force -Path "build\windows\installer"
+          iscc windows\installer.iss
+          if (-not (Test-Path "build\windows\installer\SGE_SecDiarra_Setup.exe")) {
+            Write-Error "❌ Installer not created!"
+            exit 1
+          }
+          Write-Host "✅ Installer created"
+          Get-ChildItem "build\windows\installer\"
 
       - name: Upload Windows Installer
         uses: actions/upload-artifact@v4
