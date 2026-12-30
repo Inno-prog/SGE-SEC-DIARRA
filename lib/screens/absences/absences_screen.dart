@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/permissions.dart';
 import '../../providers/providers.dart';
 import '../../models/models.dart';
 
@@ -114,14 +115,14 @@ class _AbsencesPageContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    final canDelete = user != null &&
-        (user.role == AppConstants.roleAdmin ||
-            user.role == AppConstants.roleDirector ||
-            user.role == AppConstants.roleRH);
+    // Chef de service ne doit pas pouvoir modifier/supprimer une absence
+    final canModifyAbsences = Permissions.canManageLeaves(user);
+    final canDelete = Permissions.canManageLeaves(user);
 
     // Build columns that need access to context/ref
     final columns = _buildColumns(
       canDelete: canDelete,
+      canModify: canModifyAbsences,
       context: context,
       ref: ref,
     );
@@ -171,6 +172,7 @@ class _AbsencesPageContent extends ConsumerWidget {
 
   List<ProColumn<AttendanceModel>> _buildColumns({
     required bool canDelete,
+    required bool canModify,
     required BuildContext context,
     required WidgetRef ref,
   }) {
@@ -260,13 +262,15 @@ class _AbsencesPageContent extends ConsumerWidget {
               tooltip: 'Voir détails',
               onTap: () => _showDetails(context, a),
             ),
-            const SizedBox(width: 8),
-            ProActionIcon(
-              icon: Icons.edit_outlined,
-              color: Colors.orange.shade800,
-              tooltip: 'Modifier',
-              onTap: () {},
-            ),
+            if (canModify) ...[
+              const SizedBox(width: 8),
+              ProActionIcon(
+                icon: Icons.edit_outlined,
+                color: Colors.orange.shade800,
+                tooltip: 'Modifier',
+                onTap: () {},
+              ),
+            ],
             if (canDelete) ...[
               const SizedBox(width: 8),
               ProActionIcon(
@@ -281,6 +285,7 @@ class _AbsencesPageContent extends ConsumerWidget {
                   );
                   if (ok && context.mounted) {
                     await ref.read(attendanceApiServiceProvider).deleteAttendance(a.id);
+                    ref.invalidate(allAttendancesProvider);
                     if (context.mounted) showSnack(context, 'Absence supprimée');
                   }
                 },

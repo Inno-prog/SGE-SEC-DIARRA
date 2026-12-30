@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/permissions.dart';
 import '../../providers/providers.dart';
 import '../../models/models.dart';
 
@@ -33,9 +34,7 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider)!;
-    final isRH = user.role == AppConstants.roleAdmin ||
-        user.role == AppConstants.roleRH ||
-        user.role == AppConstants.roleDirector;
+    final canManageLeaves = Permissions.canManageLeaves(user);
 
     return Scaffold(
       appBar: AppBar(
@@ -61,9 +60,9 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
       body: TabBarView(
         controller: _tabCtrl,
         children: [
-          _LeaveList(statut: AppConstants.leavePending, isRH: isRH),
-          _LeaveList(statut: AppConstants.leaveApproved, isRH: isRH),
-          _LeaveList(statut: AppConstants.leaveRejected, isRH: isRH),
+          _LeaveList(statut: AppConstants.leavePending, canManageLeaves: canManageLeaves),
+          _LeaveList(statut: AppConstants.leaveApproved, canManageLeaves: canManageLeaves),
+          _LeaveList(statut: AppConstants.leaveRejected, canManageLeaves: canManageLeaves),
         ],
       ),
     );
@@ -84,15 +83,15 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen>
 
 class _LeaveList extends ConsumerWidget {
   final String statut;
-  final bool isRH;
-  const _LeaveList({required this.statut, required this.isRH});
+  final bool canManageLeaves;
+  const _LeaveList({required this.statut, required this.canManageLeaves});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider)!;
     final leaves = ref.watch(
       leavesProvider(
-        LeaveParams(employeeId: isRH ? null : user.employeeId, status: statut),
+        LeaveParams(employeeId: canManageLeaves ? null : user.employeeId, status: statut),
       ),
     );
 
@@ -105,7 +104,7 @@ class _LeaveList extends ConsumerWidget {
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: list.length,
-              itemBuilder: (_, i) => _LeaveTile(leave: list[i], isRH: isRH),
+              itemBuilder: (_, i) => _LeaveTile(leave: list[i], canManageLeaves: canManageLeaves),
             ),
       loading: () => const LoadingWidget(),
       error: (e, _) => Center(child: Text('$e')),
@@ -115,8 +114,8 @@ class _LeaveList extends ConsumerWidget {
 
 class _LeaveTile extends ConsumerWidget {
   final LeaveModel leave;
-  final bool isRH;
-  const _LeaveTile({required this.leave, required this.isRH});
+  final bool canManageLeaves;
+  const _LeaveTile({required this.leave, required this.canManageLeaves});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,7 +200,7 @@ class _LeaveTile extends ConsumerWidget {
                 ),
               ),
             ],
-            if (isRH && leave.statut == AppConstants.leavePending) ...[
+            if (canManageLeaves && leave.statut == AppConstants.leavePending) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -267,17 +266,15 @@ class _LeaveTile extends ConsumerWidget {
       if (context.mounted) {
         // Invalider les providers pour rafraîchir les onglets
         final currentUser = ref.read(currentUserProvider)!;
-        final isRH = currentUser.role == AppConstants.roleAdmin ||
-            currentUser.role == AppConstants.roleRH ||
-            currentUser.role == AppConstants.roleDirector;
+        final canManageLeavesCurrent = Permissions.canManageLeaves(currentUser);
         ref.invalidate(leavesProvider(LeaveParams(
-            employeeId: isRH ? null : currentUser.employeeId,
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
             status: AppConstants.leavePending)));
         ref.invalidate(leavesProvider(LeaveParams(
-            employeeId: isRH ? null : currentUser.employeeId,
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
             status: AppConstants.leaveApproved)));
         ref.invalidate(leavesProvider(LeaveParams(
-            employeeId: isRH ? null : currentUser.employeeId,
+            employeeId: canManageLeavesCurrent ? null : currentUser.employeeId,
             status: AppConstants.leaveRejected)));
         ref.invalidate(pendingLeavesProvider);
         showSnack(
@@ -492,9 +489,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider)!;
-    final isRH = user.role == AppConstants.roleAdmin ||
-        user.role == AppConstants.roleRH ||
-        user.role == AppConstants.roleDirector;
+    final canManageLeaves = Permissions.canManageLeaves(user);
     final employees = ref.watch(allEmployeesProvider);
 
     return Padding(
@@ -516,7 +511,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 20),
-              if (isRH)
+              if (canManageLeaves)
                 employees.when(
                   data: (list) => AppDropdown<String>(
                     label: 'Employé *',
@@ -547,7 +542,7 @@ class _LeaveFormState extends ConsumerState<_LeaveForm> {
                     ),
                   ),
                 ),
-              if (isRH) const SizedBox(height: 12),
+              if (canManageLeaves) const SizedBox(height: 12),
               AppDropdown<String>(
                 label: 'Type de congé',
                 value: _type,

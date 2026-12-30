@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/constants/app_constants.dart';
+import '../../core/utils/permissions.dart';
 import '../../providers/providers.dart';
 import '../../models/employee_model.dart';
+import '../../services/export_service.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
   const EmployeesScreen({super.key});
@@ -22,10 +23,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   Widget build(BuildContext context) {
     final employees = ref.watch(allEmployeesProvider);
     final user = ref.watch(currentUserProvider);
-    final canEdit = user != null &&
-        (user.role == AppConstants.roleAdmin ||
-            user.role == AppConstants.roleDirector ||
-            user.role == AppConstants.roleRH);
+    final canEdit = Permissions.canManageEmployees(user);
 
     return Scaffold(
       appBar: AppBar(
@@ -121,7 +119,7 @@ class _EmployeesPageContent extends ConsumerWidget {
               count: employees.length,
             ),
             const SizedBox(height: 16),
-            // Toolbar
+            // Toolbar with export actions integrated
             ProListToolbar(
               searchHint: 'Rechercher par nom, matricule, poste...',
               onSearch: onSearch,
@@ -136,6 +134,7 @@ class _EmployeesPageContent extends ConsumerWidget {
               },
               addLabel: 'Ajouter un employé',
               onAdd: () => context.go('/employees/add'),
+              actions: _buildExportActions(context, employees, search, dateRange),
             ),
             const SizedBox(height: 16),
             // Data Table
@@ -148,6 +147,85 @@ class _EmployeesPageContent extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildExportActions(
+    BuildContext context,
+    List<EmployeeModel> employees,
+    String searchQuery,
+    DateTimeRange? dateRange,
+  ) {
+    if (employees.isEmpty) return [];
+
+    return [
+      PopupMenuButton<String>(
+        tooltip: 'Exporter / Imprimer',
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        itemBuilder: (context) => [
+          const PopupMenuItem(
+            value: 'export_pdf',
+            child: ListTile(
+              leading: Icon(Icons.picture_as_pdf, color: AppColors.primary, size: 20),
+              title: Text('Exporter PDF'),
+              dense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16),
+            ),
+          ),
+          const PopupMenuItem(
+            value: 'print',
+            child: ListTile(
+              leading: Icon(Icons.print, color: AppColors.textPrimary, size: 20),
+              title: Text('Imprimer'),
+              dense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16),
+            ),
+          ),
+        ],
+        onSelected: (value) async {
+          switch (value) {
+            case 'export_pdf':
+              await ExportService.exportAndDownload(
+                fileName: 'employes_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                generatePdf: () => ExportService.generateEmployeesPdf(
+                  employees: employees,
+                  searchQuery: searchQuery.isEmpty ? null : searchQuery,
+                  dateRange: dateRange,
+                ),
+                context: context,
+              );
+              break;
+            case 'print':
+              await ExportService.printPdf(
+                generatePdf: () => ExportService.generateEmployeesPdf(
+                  employees: employees,
+                  searchQuery: searchQuery.isEmpty ? null : searchQuery,
+                  dateRange: dateRange,
+                ),
+                jobName: 'Liste des employés',
+                context: context,
+              );
+              break;
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.grey.shade300),
+            borderRadius: BorderRadius.circular(12),
+            color: Colors.white,
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.file_download_outlined, size: 18, color: AppColors.textPrimary),
+              SizedBox(width: 8),
+              Text('Exporter', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+        ),
+      ),
+    ];
   }
 
   List<ProColumn<EmployeeModel>> _buildColumns() {

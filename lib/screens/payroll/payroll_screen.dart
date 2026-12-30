@@ -9,6 +9,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../models/models.dart';
 import '../../providers/providers.dart';
 import '../../core/constants/app_constants.dart';
+import '../../payslip/payslip_pdf.dart';
 
 class PayrollScreen extends ConsumerStatefulWidget {
   const PayrollScreen({super.key});
@@ -355,129 +356,19 @@ class _PayrollPageContent extends ConsumerWidget {
   }
 
   Future<void> _downloadPayrollPdf(BuildContext context, PayrollModel payroll) async {
-    final pdf = pw.Document();
-    final now = DateTime.now();
-
-    pdf.addPage(
-      pw.Page(
-        build: (pw.Context pdfContext) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                'Fiche de paie',
-                style: pw.TextStyle(
-                  fontSize: 20,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                'Généré le ${DateFormat('dd/MM/yyyy').format(now)}',
-                style: pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-              ),
-              pw.SizedBox(height: 16),
-              pw.Container(
-                padding: pw.EdgeInsets.all(12),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey400),
-                  borderRadius: pw.BorderRadius.circular(8),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Employé: ${payroll.employeeNom}',
-                      style: pw.TextStyle(
-                        fontSize: 12,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'Période: ${months[payroll.mois]} ${payroll.annee}',
-                      style: pw.TextStyle(fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-              pw.SizedBox(height: 16),
-              pw.Text(
-                'Détails',
-                style: pw.TextStyle(
-                  fontSize: 12,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 8),
-              ..._buildPayrollDetailTable(payroll),
-            ],
-          );
-        },
-      ),
-    );
-
-    final bytes = await pdf.save();
-    final filename =
-        'fiche_paie_${payroll.employeeNom.replaceAll(' ', '_')}_${months[payroll.mois]}_${payroll.annee}.pdf';
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => bytes,
-      name: filename,
-    );
-    if (context.mounted) showSnack(context, 'PDF généré avec succès');
-  }
-
-  List<pw.Widget> _buildPayrollDetailTable(PayrollModel payroll) {
-    final rows = <pw.TableRow>[
-      _buildPdfRow('Salaire de base', '${NumberFormat('#,###').format(payroll.salaireBase)} FCFA'),
-      if (payroll.primes > 0)
-        _buildPdfRow('Primes', '${NumberFormat('#,###').format(payroll.primes)} FCFA', color: PdfColors.green),
-      if (payroll.heuresSupp > 0)
-        _buildPdfRow('Heures sup.', '${payroll.heuresSupp}h × ${NumberFormat('#,###').format(payroll.tauxHeureSupp)} FCFA'),
-      _buildPdfRow('Cotisations sociales', '-${NumberFormat('#,###').format(payroll.cotisationsSociales)} FCFA', color: PdfColors.red),
-      if (payroll.retenues > 0)
-        _buildPdfRow('Retenues', '-${NumberFormat('#,###').format(payroll.retenues)} FCFA', color: PdfColors.red),
-      pw.TableRow(
-        children: [
-          pw.Padding(
-            padding: const pw.EdgeInsets.all(4),
-            child: pw.Text('NET À PAYER',
-                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-          ),
-          pw.Padding(
-            padding: const pw.EdgeInsets.all(4),
-            child: pw.Text('${NumberFormat('#,###').format(payroll.netAPayer)} FCFA',
-                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blue)),
-          ),
-        ],
-      ),
-    ];
-
-    return [
-      pw.Table(
-        border: pw.TableBorder.all(color: PdfColors.grey400),
-        columnWidths: const {
-          0: pw.FlexColumnWidth(2),
-          1: pw.FlexColumnWidth(1.5),
-        },
-        children: rows,
-      ),
-    ];
-  }
-
-  pw.TableRow _buildPdfRow(String label, String value, {PdfColor? color}) {
-    return pw.TableRow(
-      children: [
-        pw.Padding(
-          padding: const pw.EdgeInsets.all(4),
-          child: pw.Text(label, style: pw.TextStyle(fontSize: 9)),
-        ),
-        pw.Padding(
-          padding: const pw.EdgeInsets.all(4),
-          child: pw.Text(value, style: pw.TextStyle(fontSize: 9, color: color)),
-        ),
-      ],
-    );
+    try {
+      final payslip = payslipFromPayroll(payroll);
+      final bytes = await buildPayslipPdf(payslip);
+      final filename =
+          'fiche_paie_${payroll.employeeNom.replaceAll(' ', '_')}_${months[payroll.mois]}_${payroll.annee}.pdf';
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => bytes,
+        name: filename,
+      );
+      if (context.mounted) showSnack(context, 'PDF généré avec succès');
+    } catch (e) {
+      if (context.mounted) showSnack(context, 'Erreur: $e', isError: true);
+    }
   }
 }
 

@@ -20,6 +20,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -30,15 +31,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
     try {
       // Use the AuthStateNotifier's signIn method
       await ref.read(authStateProvider.notifier).signIn(_emailCtrl.text.trim(), _passCtrl.text);
 
       if (!mounted) return;
-      final user = ref.read(authStateProvider).value;
+      final authState = ref.read(authStateProvider);
+      if (authState.hasError) {
+        final message = authState.error.toString();
+        String userMessage = 'Email ou mot de passe incorrect.';
+        if (message.contains('429') || message.contains('too-many-requests')) {
+          userMessage = 'Trop de tentatives. Veuillez patienter avant de réessayer.';
+        } else if (message.contains('network') || message.contains('connection')) {
+          userMessage = 'Problème de connexion réseau. Vérifiez votre connexion.';
+        }
+        setState(() {
+          _errorMessage = userMessage;
+          _loading = false;
+        });
+        return;
+      }
+      final user = authState.value;
       if (user == null) {
-        showSnack(context, 'Erreur de connexion', isError: true);
+        setState(() {
+          _errorMessage = 'Email ou mot de passe incorrect.';
+          _loading = false;
+        });
         return;
       }
 
@@ -52,18 +74,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
       final message = e.toString();
       String userMessage;
-      if (message.contains('401') || message.contains('unauthorized') || message.contains('invalid')) {
+      if (message.contains('401') || message.contains('unauthorized') || message.contains('invalid') || message.contains('incorrect')) {
         userMessage = 'Email ou mot de passe incorrect.';
       } else if (message.contains('429') || message.contains('too-many-requests')) {
         userMessage = 'Trop de tentatives. Veuillez patienter avant de réessayer.';
       } else if (message.contains('network') || message.contains('connection')) {
         userMessage = 'Problème de connexion réseau. Vérifiez votre connexion.';
       } else {
-        userMessage = 'Erreur de connexion: $e';
+        userMessage = 'Email ou mot de passe incorrect.';
       }
-      showSnack(context, userMessage, isError: true);
+      setState(() {
+        _errorMessage = userMessage;
+        _loading = false;
+      });
+      return;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
@@ -186,6 +212,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: const Text('Mot de passe oublié ?'),
                           ),
                         ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.red.shade200),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _errorMessage!,
+                                    style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         SizedBox(
                           height: 50,

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/utils/permissions.dart';
 import '../../providers/providers.dart';
+import '../../core/constants/app_constants.dart';
 import '../../models/schedule_model.dart';
+import '../../services/export_service.dart';
 
 class SchedulesScreen extends ConsumerStatefulWidget {
   const SchedulesScreen({super.key});
@@ -18,6 +21,13 @@ class _SchedulesScreenState extends ConsumerState<SchedulesScreen> {
   @override
   Widget build(BuildContext context) {
     final schedules = ref.watch(schedulesProvider);
+    final user = ref.watch(currentUserProvider);
+    final canManageSchedules = Permissions.canManageSchedules(user);
+    final canDeleteSchedule = user != null &&
+        (user.role == AppConstants.roleAdmin ||
+            user.role == AppConstants.roleDirector ||
+            user.role == AppConstants.roleRH);
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -42,9 +52,10 @@ class _SchedulesScreenState extends ConsumerState<SchedulesScreen> {
 
           return _SchedulesPageContent(
             schedules: filtered,
-            onAdd: () => _showForm(context, ref),
+            onAdd: canManageSchedules ? () => _showForm(context, ref) : null,
             search: _search,
             onSearch: (v) => setState(() => _search = v),
+            canDeleteSchedule: canDeleteSchedule,
           );
         },
         loading: () => const LoadingWidget(),
@@ -136,21 +147,23 @@ class _SchedulesScreenState extends ConsumerState<SchedulesScreen> {
 /// Page content using new Pro components
 class _SchedulesPageContent extends ConsumerWidget {
   final List<ScheduleModel> schedules;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final String search;
   final ValueChanged<String> onSearch;
+  final bool canDeleteSchedule;
 
   const _SchedulesPageContent({
     required this.schedules,
-    required this.onAdd,
+    this.onAdd,
     required this.search,
     required this.onSearch,
+    required this.canDeleteSchedule,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Build columns inside build method to have access to context and ref
-    final columns = _buildColumns(context: context, ref: ref);
+    final columns = _buildColumns(context: context, ref: ref, canDeleteSchedule: canDeleteSchedule);
 
     if (schedules.isEmpty) {
       return Container(
@@ -197,12 +210,13 @@ class _SchedulesPageContent extends ConsumerWidget {
               count: schedules.length,
             ),
             const SizedBox(height: 16),
-            // Toolbar
+            // Toolbar with export actions integrated
             ProListToolbar(
               searchHint: 'Rechercher un horaire...',
               onSearch: onSearch,
               addLabel: 'Nouvel horaire',
               onAdd: onAdd,
+              actions: _buildExportActions(context, schedules),
             ),
             const SizedBox(height: 16),
             // Data Table
@@ -217,9 +231,94 @@ class _SchedulesPageContent extends ConsumerWidget {
     );
   }
 
+  List<Widget> _buildExportActions(BuildContext context, List<ScheduleModel> schedules) {
+    if (schedules.isEmpty) return [];
+
+    return [
+      PopupMenuButton<String>(
+        tooltip: 'Exporter / Imprimer / Partager',
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        itemBuilder: (context) => [
+          const PopupMenuItem(
+            value: 'export_pdf',
+            child: ListTile(
+              leading: Icon(Icons.picture_as_pdf, color: AppColors.primary, size: 20),
+              title: Text('Exporter PDF'),
+              dense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16),
+            ),
+          ),
+          const PopupMenuItem(
+            value: 'print',
+            child: ListTile(
+              leading: Icon(Icons.print, color: AppColors.textPrimary, size: 20),
+              title: Text('Imprimer'),
+              dense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16),
+            ),
+          ),
+          const PopupMenuItem(
+            value: 'share',
+            child: ListTile(
+              leading: Icon(Icons.share, color: AppColors.success, size: 20),
+              title: Text('Partager'),
+              dense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16),
+            ),
+          ),
+        ],
+        onSelected: (value) async {
+          switch (value) {
+            case 'export_pdf':
+              await ExportService.exportAndDownload(
+                fileName: 'horaires_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                generatePdf: () => ExportService.generateSchedulesPdf(schedules: schedules),
+                context: context,
+              );
+              break;
+            case 'print':
+              await ExportService.printPdf(
+                generatePdf: () => ExportService.generateSchedulesPdf(schedules: schedules),
+                jobName: 'Liste des horaires',
+                context: context,
+              );
+              break;
+            case 'share':
+              await ExportService.sharePdf(
+                fileName: 'horaires_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                generatePdf: () => ExportService.generateSchedulesPdf(schedules: schedules),
+                subject: 'Liste des horaires - SGE SecDiarra',
+                text: 'Voici la liste des horaires de travail exportée.',
+                context: context,
+              );
+              break;
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.grey.shade300),
+            borderRadius: BorderRadius.circular(12),
+            color: Colors.white,
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.file_download_outlined, size: 18, color: AppColors.textPrimary),
+              SizedBox(width: 8),
+              Text('Exporter', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
   List<ProColumn<ScheduleModel>> _buildColumns({
     required BuildContext context,
     required WidgetRef ref,
+    required bool canDeleteSchedule,
   }) {
     return [
       ProColumn<ScheduleModel>(
@@ -288,12 +387,13 @@ class _SchedulesPageContent extends ConsumerWidget {
         cell: (s) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ProActionIcon(
-              icon: Icons.delete_outline,
-              color: Colors.red.shade700,
-              tooltip: 'Supprimer',
-              onTap: () => _delete(context, ref, s.id),
-            ),
+            if (canDeleteSchedule)
+              ProActionIcon(
+                icon: Icons.delete_outline,
+                color: Colors.red.shade700,
+                tooltip: 'Supprimer',
+                onTap: () => _delete(context, ref, s.id),
+              ),
           ],
         ),
       ),
