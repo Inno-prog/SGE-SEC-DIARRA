@@ -441,12 +441,15 @@ class TrainingModel {
   final String id;
   final String employeeId;
   final String employeeNom;
+  final List<String>? employeeIds;
+  final List<String>? employeeNoms;
   final String intitule;
   final DateTime date;
   final String organisme;
   final int dureeJours;
   final String? attestationUrl;
   final String? notes;
+  final String? statut;
   final DateTime createdAt;
   final String createdBy;
 
@@ -454,12 +457,15 @@ class TrainingModel {
     required this.id,
     required this.employeeId,
     required this.employeeNom,
+    this.employeeIds,
+    this.employeeNoms,
     required this.intitule,
     required this.date,
     required this.organisme,
     required this.dureeJours,
     this.attestationUrl,
     this.notes,
+    this.statut,
     required this.createdAt,
     required this.createdBy,
   });
@@ -469,12 +475,19 @@ class TrainingModel {
       id: json['id'] ?? '',
       employeeId: json['employeeId'] ?? json['employee_id'] ?? '',
       employeeNom: json['employeeNom'] ?? json['employee_nom'] ?? '',
+      employeeIds: json['employeeIds'] != null
+          ? List<String>.from(json['employeeIds'])
+          : (json['employee_ids'] != null ? List<String>.from(json['employee_ids']) : null),
+      employeeNoms: json['employeeNoms'] != null
+          ? List<String>.from(json['employeeNoms'])
+          : (json['employee_noms'] != null ? List<String>.from(json['employee_noms']) : null),
       intitule: json['intitule'] ?? '',
       date: DateTime.parse(json['date'] ?? DateTime.now().toIso8601String()),
       organisme: json['organisme'] ?? '',
       dureeJours: json['dureeJours'] ?? json['duree_jours'] ?? 1,
       attestationUrl: json['attestationUrl'] ?? json['attestation_url'],
       notes: json['notes'],
+      statut: json['statut'] ?? 'programmée',
       createdAt: DateTime.parse(json['createdAt'] ?? json['created_at'] ?? DateTime.now().toIso8601String()),
       createdBy: json['createdBy'] ?? json['created_by'] ?? '',
     );
@@ -484,12 +497,15 @@ class TrainingModel {
         'id': id,
         'employeeId': employeeId,
         'employeeNom': employeeNom,
+        if (employeeIds != null) 'employeeIds': employeeIds,
+        if (employeeNoms != null) 'employeeNoms': employeeNoms,
         'intitule': intitule,
         'date': date.toUtc().toIso8601String().replaceAll('+00:00', 'Z'),
         'organisme': organisme,
         'dureeJours': dureeJours,
         'attestationUrl': attestationUrl,
         'notes': notes,
+        'statut': statut ?? 'programmée',
         'createdAt': createdAt.toUtc().toIso8601String().replaceAll('+00:00', 'Z'),
         'createdBy': createdBy,
       };

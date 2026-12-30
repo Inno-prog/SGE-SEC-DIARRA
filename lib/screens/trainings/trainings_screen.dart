@@ -51,7 +51,7 @@ class _TrainingsScreenState extends ConsumerState<TrainingsScreen> {
             filtered = filtered.where((t) => t.employeeId == _selectedEmployeeId).toList();
           }
           if (_selectedStatus != null) {
-            filtered = filtered.where((t) => t.statut == _selectedStatus).toList();
+            filtered = filtered.where((t) => (t.statut ?? 'programmée') == _selectedStatus).toList();
           }
 
           return _TrainingsPageContent(
@@ -82,10 +82,9 @@ class _TrainingsScreenState extends ConsumerState<TrainingsScreen> {
     DateTime selectedDate = training?.date ?? DateTime.now();
     String? selectedEmployeeId = training?.employeeId;
     String? selectedEmployeeNom = training?.employeeNom;
-    List<String> selectedEmployeeIds = training?.employeeIds ?? [];
-    List<String> selectedEmployeeNoms = training?.employeeNoms ?? [];
-    bool isMultiEmployee = (training?.employeeIds != null && training!.employeeIds!.length > 1) ||
-        (training?.employeeNoms != null && training!.employeeNoms!.length > 1);
+    List<String> selectedEmployeeIds = List<String>.from(training?.employeeIds ?? []);
+    List<String> selectedEmployeeNoms = List<String>.from(training?.employeeNoms ?? []);
+    bool isMultiEmployee = selectedEmployeeIds.length > 1;
 
     showDialog(
       context: context,
@@ -229,14 +228,14 @@ class _TrainingsScreenState extends ConsumerState<TrainingsScreen> {
                                 id: training.id,
                                 employeeId: employeesToAssign.first,
                                 employeeNom: employeesNoms.first,
-                                employeeIds: employeesToAssign.cast<String>(),
-                                employeeNoms: employeesNoms.cast<String>(),
+                                employeeIds: List<String>.from(employeesToAssign),
+                                employeeNoms: List<String>.from(employeesNoms),
                                 intitule: titleCtrl.text,
                                 date: selectedDate,
                                 organisme: organismeCtrl.text,
                                 dureeJours: int.parse(durationCtrl.text),
                                 notes: notesCtrl.text.isEmpty ? null : notesCtrl.text,
-                                statut: training.statut,
+                                statut: training.statut ?? 'programmée',
                                 createdAt: training.createdAt,
                                 createdBy: training.createdBy,
                               ));
@@ -246,8 +245,8 @@ class _TrainingsScreenState extends ConsumerState<TrainingsScreen> {
                                 id: '',
                                 employeeId: employeesToAssign.first,
                                 employeeNom: employeesNoms.first,
-                                employeeIds: employeesToAssign.cast<String>(),
-                                employeeNoms: employeesNoms.cast<String>(),
+                                employeeIds: List<String>.from(employeesToAssign),
+                                employeeNoms: List<String>.from(employeesNoms),
                                 intitule: titleCtrl.text,
                                 date: selectedDate,
                                 organisme: organismeCtrl.text,
@@ -457,7 +456,7 @@ class _TrainingsPageContent extends ConsumerWidget {
               searchHint: 'Rechercher formation, employé, organisme...',
               onSearch: onSearch,
               addLabel: 'Nouvelle formation',
-              onAdd: onAdd ?? () {},
+              onAdd: onAdd,
               onFilterDate: null,
               actions: [
                 // Employee filter dropdown

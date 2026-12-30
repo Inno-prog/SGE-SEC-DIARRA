@@ -39,7 +39,7 @@ class AuthStateNotifier extends StateNotifier<AsyncValue<UserModel?>> {
       final user = await _authService.signIn(email, password);
       state = AsyncValue.data(user);
     } catch (e) {
-      state = AsyncValue.error(e, StackTrace.current);
+      state = const AsyncValue.data(null);
       rethrow;
     }
   }

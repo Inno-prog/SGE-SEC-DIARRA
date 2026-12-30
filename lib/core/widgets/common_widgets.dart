@@ -1691,7 +1691,7 @@ class ProDataTable<T> extends StatefulWidget {
 
 class _ProDataTableState<T> extends State<ProDataTable<T>> {
   int _page = 0;
-  int _perPage = 10;
+  int _perPage = 8;
 
   int get _totalPages =>
       widget.items.isEmpty ? 1 : (widget.items.length / _perPage).ceil();
@@ -1829,7 +1829,7 @@ class _ProDataTableState<T> extends State<ProDataTable<T>> {
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _perPage,
-                  items: const [5, 10, 20, 50]
+                  items: const [8, 10, 20, 50]
                       .map((e) =>
                           DropdownMenuItem(value: e, child: Text('$e')))
                       .toList(),
@@ -1931,21 +1931,23 @@ class ProPageHeader extends StatelessWidget {
   }
 }
 
-/// Toolbar with search, date filter, and add button
+/// Toolbar with search, date filter, add button, and custom actions
 class ProListToolbar extends StatelessWidget {
   final String searchHint;
   final ValueChanged<String> onSearch;
   final VoidCallback? onFilterDate;
   final String addLabel;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
+  final List<Widget>? actions;
 
   const ProListToolbar({
     super.key,
     required this.searchHint,
     required this.onSearch,
     required this.addLabel,
-    required this.onAdd,
+    this.onAdd,
     this.onFilterDate,
+    this.actions,
   });
 
   @override
@@ -1984,18 +1986,22 @@ class ProListToolbar extends StatelessWidget {
       ),
     );
 
-    final add = ElevatedButton.icon(
-      onPressed: onAdd,
-      icon: const Icon(Icons.add, size: 20),
-      label: Text(addLabel),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    final add = onAdd != null
+        ? ElevatedButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add, size: 20),
+            label: Text(addLabel),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          )
+        : const SizedBox.shrink();
+
+    final actionButtons = actions ?? [];
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -2010,11 +2016,16 @@ class ProListToolbar extends StatelessWidget {
             children: [
               search,
               const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: filter),
-                const SizedBox(width: 10),
-                Expanded(child: add),
-              ]),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.end,
+                children: [
+                  filter,
+                  add,
+                  ...actionButtons,
+                ],
+              ),
             ],
           );
         }
@@ -2022,8 +2033,17 @@ class ProListToolbar extends StatelessWidget {
           Expanded(child: search),
           const SizedBox(width: 12),
           filter,
-          const SizedBox(width: 12),
-          add,
+          if (onAdd != null) ...[
+            const SizedBox(width: 12),
+            add,
+          ],
+          if (actionButtons.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            ...actionButtons.map((w) => Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: w,
+            )),
+          ],
         ]);
       }),
     );
